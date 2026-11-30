@@ -1,0 +1,63 @@
+variables:
+  - &android_image 'docker.io/mingc/android-build-box:1.29.0'
+
+when:
+  - event: pull_request
+  - event: push
+    branch:
+      - ${CI_REPO_DEFAULT_BRANCH}
+
+labels:
+  platform: android-emulator
+
+steps:
+  - name: integration tests
+    image: *android_image
+    commands:
+      - adb connect android-emulator-cuda:5555
+      - adb devices
+      - curl -fL -o adbserver-desktop.jar https://raw.githubusercontent.com/KasperskyLab/Kaspresso/v.1.6.0/artifacts/adbserver-desktop.jar
+      - java -jar adbserver-desktop.jar &
+      - sleep 3
+      - adb logcat -c
+      - trap 'rc=$$?; adb logcat -d -s RetryRule:W | tee retries.log; if [ $$rc -ne 0 ]; then echo "--- full logcat ---"; adb logcat -d -v threadtime; fi' EXIT; ./gradlew :opencloudApp:connectedOriginalDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.annotation=eu.opencloud.android.IntegrationTest -Pandroid.testInstrumentationRunnerArguments.retries=1 --console=plain
+
+  - name: instrumented data tests
+    image: *android_image
+    commands:
+      - adb connect android-emulator-cuda:5555
+      - adb devices
+      - sleep 3
+      - ./gradlew :opencloudData:connectedAndroidTest --console=plain
+
+  - name: test results
+    image: *android_image
+    when:
+      - status: [ success, failure ]
+    commands:
+      - |
+        python3 -c "
+        import xml.etree.ElementTree as ET, glob, os
+        retries = open('retries.log').read() if os.path.exists('retries.log') else ''
+        passed = skipped = failed = flaky = 0
+        for f in glob.glob('**/TEST-*.xml', recursive=True):
+            root = ET.parse(f).getroot()
+            suites = [root] if root.tag == 'testsuite' else root.findall('testsuite')
+            for suite in suites:
+                for tc in suite.findall('testcase'):
+                    name = f\"{suite.get('name')}.{tc.get('name')}\"
+                    if tc.find('skipped') is not None:
+                        print(f'⏭  {name}'); skipped += 1
+                    elif tc.find('failure') is not None:
+                        print(f'❌ {name}'); failed += 1
+                    elif f\"{tc.get('name')}({suite.get('name')})\" in retries:
+                        print(f'🔁 {name} (passed on retry)'); flaky += 1
+                    else:
+                        print(f'✅ {name}'); passed += 1
+        print()
+        print(f'✅ passed:  {passed}')
+        print(f'❌ failed:  {failed}')
+        print(f'🔁 flaky:   {flaky}')
+        print(f'⏭  skipped: {skipped}')
+        print(f'   total:   {passed+failed+flaky+skipped}')
+        "

@@ -1,0 +1,197 @@
+buildscript {
+    ext {
+        // SDK
+        sdkCompileVersion = 36
+        sdkMinVersion = 26
+        sdkTargetVersion = 36
+    }
+
+    repositories {
+        google()
+        maven { url "https://plugins.gradle.org/m2/" }
+    }
+
+    dependencies {
+        classpath libs.android.gradlePlugin
+        classpath libs.kotlin.gradlePlugin
+        classpath libs.ktlint.gradlePlugin
+    }
+}
+
+plugins {
+    alias libs.plugins.sonarqube
+    alias libs.plugins.ksp apply false
+    alias libs.plugins.detekt
+    id 'jacoco'
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url "https://jitpack.io"
+        }
+    }
+}
+
+subprojects {
+    apply plugin: "com.google.devtools.ksp"
+    //apply plugin: "org.jlleitschuh.gradle.ktlint"
+    //apply plugin: "org.sonarqube"
+    apply plugin: "io.gitlab.arturbosch.detekt"
+    apply plugin: "jacoco"
+
+    jacoco {
+        toolVersion = "0.8.12"
+    }
+
+    tasks.withType(Test).configureEach {
+        jacoco {
+            includeNoLocationClasses = true
+            excludes = ["jdk.internal.*"]
+        }
+    }
+
+    // Hide Kotlin compiler warnings in CI logs
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+        if (System.getenv("CI")) kotlinOptions.suppressWarnings = true
+    }
+
+    plugins.withId("com.android.application") {
+        android {
+            buildTypes {
+                debug {
+                    enableUnitTestCoverage true
+                }
+            }
+        }
+    }
+
+    plugins.withId("com.android.library") {
+        android {
+            buildTypes {
+                debug {
+                    enableUnitTestCoverage true
+                }
+            }
+        }
+    }
+}
+
+def coverageProjects = subprojects.findAll {
+    ["opencloudApp", "opencloudComLibrary", "opencloudData", "opencloudDomain"].contains(it.name)
+}
+
+def coverageExclusions = [
+    '**/R.class',
+    '**/R$*.class',
+    '**/BuildConfig.*',
+    '**/Manifest*.*',
+    '**/*Test*.*',
+    '**/*JsonAdapter.*',
+    '**/*_Impl*.*',
+    '**/*Binding.*',
+    '**/databinding/**',
+]
+
+def coverageClassDirectories = files(coverageProjects.collect { project ->
+    [
+        fileTree(dir: "${project.buildDir}/tmp/kotlin-classes/debug", excludes: coverageExclusions),
+        fileTree(dir: "${project.buildDir}/tmp/kotlin-classes/originalDebug", excludes: coverageExclusions),
+        fileTree(dir: "${project.buildDir}/intermediates/javac/debug/classes", excludes: coverageExclusions),
+        fileTree(dir: "${project.buildDir}/intermediates/javac/originalDebug/classes", excludes: coverageExclusions),
+    ]
+})
+
+def coverageSourceDirectories = files(coverageProjects.collect { project ->
+    [
+        "${project.projectDir}/src/main/java",
+        "${project.projectDir}/src/main/kotlin",
+    ]
+})
+
+def coverageExecutionData = fileTree(rootDir) {
+    include "**/build/outputs/unit_test_code_coverage/**/*.exec"
+    include "**/build/jacoco/*.exec"
+}
+
+tasks.register("jacocoAggregatedReport", JacocoReport) {
+    group = "verification"
+    description = "Generates an aggregated JaCoCo report for JVM unit tests."
+
+    dependsOn(
+        ":opencloudApp:testOriginalDebugUnitTest",
+        ":opencloudComLibrary:testDebugUnitTest",
+        ":opencloudData:testDebugUnitTest",
+        ":opencloudDomain:testDebugUnitTest"
+    )
+
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
+
+    sourceDirectories.from(coverageSourceDirectories)
+    classDirectories.from(coverageClassDirectories)
+    executionData.from(coverageExecutionData)
+}
+
+tasks.register("jacocoAggregatedCoverageVerification", JacocoCoverageVerification) {
+    group = "verification"
+    description = "Verifies aggregated unit-test line coverage."
+
+    dependsOn("jacocoAggregatedReport")
+
+    sourceDirectories.from(coverageSourceDirectories)
+    classDirectories.from(coverageClassDirectories)
+    executionData.from(coverageExecutionData)
+
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = 0.20
+            }
+        }
+    }
+}
+
+//sonarqube {
+//    properties {
+//        property "sonar.projectKey", "opencloud_android"
+//        property "sonar.organization", "opencloud-1"
+//        property "sonar.projectVersion", getBranchName()
+//        property "sonar.host.url", "https://sonarcloud.io"
+//    }
+//}
+
+def getBranchName() {
+    def name = "git rev-parse --abbrev-ref HEAD".execute()
+    return name.text.toString().trim()
+}
+
+// === LOCAL android-dav: run its unit tests as part of the app build =================
+// Composite builds only compile an included build's MAIN source, never its tests. When the
+// includeBuild('../android-dav') block in settings.gradle is active, this wires android-dav's
+// own ':test' task into the verification lifecycle of opencloudComLibrary (the module that
+// consumes it), so `./gradlew :opencloudComLibrary:check`, `check` or `build` also run them.
+// It is a no-op when that block is commented out (JitPack artifact in use).
+def includedAndroidDav = gradle.includedBuilds.find { it.name == "android-dav" }
+if (includedAndroidDav != null) {
+    tasks.register("androidDavTest") {
+        group = "verification"
+        description = "Runs the unit tests of the locally included android-dav build."
+        dependsOn includedAndroidDav.task(":test")
+    }
+
+    gradle.projectsEvaluated {
+        def comLib = subprojects.find { it.name == "opencloudComLibrary" }
+        comLib?.tasks?.matching { it.name == "check" }?.configureEach {
+            dependsOn ":androidDavTest"
+        }
+    }
+}
+// === end LOCAL android-dav test wiring ==============================================

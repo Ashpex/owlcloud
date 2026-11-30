@@ -1,0 +1,86 @@
+name: Owlcloud release APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OC_APP_NAME: Owlcloud
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Run folder sync tests
+        run: ./gradlew :opencloudApp:testOriginalDebugUnitTest --tests 'eu.opencloud.android.owlcloud.*' --no-daemon
+      - name: Restore release signing key (trusted builds only)
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" && test -n "$STORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD" || {
+            echo 'Configure the four ANDROID signing secrets with scripts/configure-signing.py.'
+            exit 1
+          }
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/owlcloud-release.jks"
+      - name: Build signed release APK
+        if: github.event_name != 'pull_request'
+        env:
+          OC_RELEASE_KEYSTORE: ${{ runner.temp }}/owlcloud-release.jks
+          OC_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          OC_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          OC_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew :opencloudApp:assembleOriginalRelease -PversionCode=$((100000 + GITHUB_RUN_NUMBER)) --no-daemon
+      - name: Build unsigned release APK for pull request validation
+        if: github.event_name == 'pull_request'
+        run: ./gradlew :opencloudApp:assembleOriginalRelease --no-daemon
+      - name: Verify release signature and prepare artifact
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp opencloudApp/build/outputs/apk/original/release/*.apk dist/Owlcloud-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/Owlcloud-release.apk
+          (cd dist && sha256sum Owlcloud-release.apk > SHA256SUMS)
+      - name: Save signed APK
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Owlcloud-release-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: opencloudApp/build/reports/tests/
+          if-no-files-found: ignore
+      - name: Remove runner signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/owlcloud-release.jks"

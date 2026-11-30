@@ -1,0 +1,315 @@
+apply plugin: 'com.android.application'
+apply plugin: 'com.google.devtools.ksp'
+apply plugin: 'kotlin-android'
+apply plugin: 'kotlin-parcelize'
+
+def commitSHA1 = 'COMMIT_SHA1'
+def gitRemote = 'GIT_REMOTE'
+
+dependencies {
+    // Data and domain modules
+    implementation project(':opencloudDomain')
+    implementation project(':opencloudData')
+
+    // Kotlin
+    implementation libs.kotlin.stdlib
+    implementation libs.kotlinx.coroutines.core
+
+    // Android X
+    implementation libs.androidx.activity
+    implementation libs.androidx.annotation
+    implementation libs.androidx.appcompat
+    implementation libs.androidx.biometric
+    implementation libs.androidx.constraintlayout
+    implementation libs.androidx.core.ktx
+    implementation libs.androidx.fragment.ktx
+    implementation libs.androidx.legacy.support
+    implementation libs.androidx.lifecycle.common.java8
+    implementation libs.androidx.lifecycle.extensions
+    implementation libs.androidx.lifecycle.livedata.ktx
+    implementation libs.androidx.lifecycle.runtime.ktx
+    implementation libs.androidx.lifecycle.viewmodel.ktx
+    implementation libs.androidx.preference.ktx
+    implementation libs.androidx.room.runtime
+    implementation libs.androidx.sqlite.ktx
+    implementation libs.androidx.work.runtime.ktx
+    implementation(libs.androidx.browser) { because "CustomTabs required for OAuth2 and OIDC" }
+    implementation(libs.androidx.enterprise.feedback) { because "MDM feedback" }
+
+    // Image loading
+    implementation libs.coil
+    implementation libs.glide
+    implementation libs.glide.vector
+
+    // Zooming Android ImageView.
+    implementation libs.photoview
+
+    // Koin dependency injector
+    implementation libs.koin.androidx.workmanager
+    implementation libs.koin.core
+
+    // Miscellaneous
+    implementation libs.disklrucache
+    implementation libs.media3.exoplayer
+    implementation libs.media3.ui
+    implementation libs.floatingactionbutton
+    implementation libs.material
+    implementation libs.patternlockview
+
+    // Markdown Preview
+    implementation libs.bundles.markwon
+
+    // Timber
+    implementation libs.timber
+
+    // Tests
+    testImplementation project(":opencloudTestUtil")
+    testImplementation libs.androidx.arch.core.testing
+    testImplementation libs.junit4
+    testImplementation libs.kotlinx.coroutines.test
+    testImplementation libs.mockk
+    testImplementation libs.androidx.test.core
+    testImplementation 'org.robolectric:robolectric:4.16.1'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.9.2'
+
+    // Instrumented tests
+    androidTestImplementation project(":opencloudTestUtil")
+    androidTestImplementation libs.junit4
+    androidTestImplementation libs.androidx.annotation
+    androidTestImplementation libs.androidx.arch.core.testing
+    androidTestImplementation libs.androidx.test.core
+    androidTestImplementation libs.androidx.test.ext.junit
+    androidTestImplementation libs.androidx.test.rules
+    androidTestImplementation libs.androidx.test.runner
+    androidTestImplementation libs.androidx.test.uiautomator
+    androidTestImplementation libs.bundles.espresso
+    androidTestImplementation libs.dexopener
+    androidTestImplementation(libs.mockk.android) { exclude module: "objenesis" }
+
+    // Kaspresso
+    androidTestImplementation libs.kaspresso
+
+    // Debug
+    debugImplementation libs.androidx.fragment.testing
+    debugImplementation libs.androidx.test.monitor
+    debugImplementation libs.stetho
+
+    // Detekt
+    detektPlugins libs.detekt.formatting
+    detektPlugins libs.detekt.libraries
+}
+
+configurations.all {
+    resolutionStrategy {
+        force "androidx.test:core:1.6.1"
+        force "androidx.test:core-ktx:1.6.1"
+        force "androidx.test:monitor:1.7.2"
+        force "androidx.test:runner:1.6.2"
+        force "androidx.test:rules:1.6.1"
+        force "androidx.test.espresso:espresso-core:3.6.1"
+    }
+}
+
+android {
+    compileSdkVersion sdkCompileVersion
+
+    defaultConfig {
+        applicationId "io.owlcloud.android"
+        minSdkVersion sdkMinVersion
+        targetSdkVersion sdkTargetVersion
+
+        testInstrumentationRunner "eu.opencloud.android.utils.OCTestAndroidJUnitRunner"
+
+        versionCode = 17
+        versionName = "1.3.2"
+
+        buildConfigField "String", gitRemote, "\"" + getGitOriginRemote() + "\""
+        buildConfigField "String", commitSHA1, "\"" + getLatestGitHash() + "\""
+
+        // 2. If the caller (GitHub) provided a specific number, overwrite the versionCode.
+        if (project.hasProperty('versionCode')) {
+            versionCode project.property('versionCode').toInteger()
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_17.toString()
+    }
+
+    sourceSets {
+        androidTest.java.srcDirs += "src/test-common/java"
+        test.java.srcDirs += "src/test-common/java"
+
+        androidTest {
+            java.srcDirs += ['src/integrationTest/java']
+        }
+    }
+
+    lint {
+        abortOnError false
+        htmlOutput file('../lint-app-report.html')
+        ignoreWarnings false
+        xmlReport false
+    }
+
+    signingConfigs {
+        release {
+            if (System.env.OC_RELEASE_KEYSTORE) {
+                storeFile file(System.env.OC_RELEASE_KEYSTORE)  // use an absolute path
+                storePassword System.env.OC_RELEASE_KEYSTORE_PASSWORD
+                keyAlias System.env.OC_RELEASE_KEY_ALIAS
+                keyPassword System.env.OC_RELEASE_KEY_PASSWORD
+            }
+        }
+    }
+
+    buildTypes {
+
+        release {
+            if (System.env.OC_RELEASE_KEYSTORE) {
+                signingConfig signingConfigs.release
+            }
+        }
+
+        debug {
+            applicationIdSuffix ".debug"
+        }
+    }
+
+    flavorDimensions "management"
+    productFlavors {
+        original {
+            dimension "management"
+        }
+        //mdm {
+        //    dimension "management"
+        //}
+        qa {
+            dimension "management"
+            applicationIdSuffix ".qa"
+            // replace stuff from setup.xml
+            resValue "string", "app_name", "Owlcloud QA"
+            resValue "string", "account_type", "io.owlcloud.qa"
+            resValue "string", "authority", "io.owlcloud.qa"
+            resValue "string", "document_provider_authority", "io.owlcloud.qa.documents"
+            resValue "string", "file_provider_authority", "io.owlcloud.qa.files"
+            resValue "string", "search_suggest_authority", "io.owlcloud.qa.search.users_and_groups"
+            resValue "string", "search_suggest_intent_action", "io.owlcloud.qa.search.users_and_groups.action.SHARE_WITH"
+        }
+    }
+
+    applicationVariants.all { variant ->
+        def appName = System.env.OC_APP_NAME
+        setOutputFileName(variant, appName, project)
+    }
+
+    testOptions {
+        packagingOptions {
+            jniLibs {
+                useLegacyPackaging = true
+            }
+        }
+        unitTests.returnDefaultValues = true
+        animationsDisabled = true
+    }
+
+    buildFeatures {
+        viewBinding true
+        buildConfig true
+    }
+
+    packagingOptions {
+        resources.excludes.add("META-INF/*")
+    }
+
+    // Ship the App Bundle as a single self-contained APK instead of per-config splits.
+    // The app has no native libraries (0 ABI cost), uses vector drawables, and only a
+    // handful of small translated locales — measured overhead is ~0.5 MB (~4%). In return,
+    // Play and any mirror that re-hosts the Play artifact (Aurora, APKPure) deliver one
+    // complete APK, so sideloads can't crash with "missing splits / Google Play required"
+    // (see issue #208). Does not affect assembleRelease or the F-Droid build (already universal).
+    bundle {
+        language {
+            enableSplit = false
+        }
+        density {
+            enableSplit = false
+        }
+        abi {
+            enableSplit = false
+        }
+    }
+
+    namespace "eu.opencloud.android"
+    testNamespace "eu.opencloud.android.test"
+}
+
+// Updates output file names of a given variant to format
+// [appName].[variant.versionName].[OC_BUILD_NUMBER]-[variant.name].apk.
+//
+// OC_BUILD_NUMBER is an environment variable read directly in this method. If undefined, it's not added.
+//
+// @param variant           Build variant instance which output file name will be updated.
+// @param appName           String to use as first part of the new file name. May be undefined, the original
+//                          project.archivesBaseName property will be used instead.
+// @param callerProject     Caller project.
+
+def setOutputFileName(variant, appName, callerProject) {
+    logger.info("Setting new name for output of variant $variant.name")
+
+    def originalFile = variant.outputs[0].outputFile
+    def originalName = originalFile.name
+    println "originalName is $originalName"
+
+    def newName = ""
+
+    if (appName) {
+        newName += appName
+    } else {
+        newName += "OpenCloud"
+    }
+
+    def versionName = "$variant.mergedFlavor.versionName"
+    if (variant.mergedFlavor.manifestPlaceholders.versionName != null) {
+        versionName = "$variant.mergedFlavor.manifestPlaceholders.versionName"
+    }
+    if (variant.buildType.manifestPlaceholders.versionName != null) {
+        versionName = "$variant.buildType.manifestPlaceholders.versionName"
+    }
+    newName += "_$versionName"
+
+    def buildNumber = System.env.OC_BUILD_NUMBER
+    if (buildNumber) {
+        newName += "_$buildNumber"
+    }
+
+    newName += originalName.substring(callerProject.archivesBaseName.length())
+
+    println "$variant.name: newName is $newName"
+
+    variant.outputs.all {
+        outputFileName = newName
+    }
+}
+
+static def getLatestGitHash() {
+    def process = "git rev-parse --short HEAD".execute()
+    return process.text.toString().trim()
+}
+
+static def getGitOriginRemote() {
+    def process = "git remote -v".execute()
+    def values = process.text.toString().trim().split("\\r\\n|\\n|\\r")
+
+    def found = values.find { it.startsWith("origin") && it.endsWith("(push)") }
+    return (found ?: "local").replace("origin", "").replace("(push)", "").replace(".git", "").trim()
+}
+
+tasks.withType(io.gitlab.arturbosch.detekt.Detekt).configureEach {
+    jvmTarget = "17"
+}
