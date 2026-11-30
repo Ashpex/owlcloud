@@ -27,6 +27,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          # The action defaults to "tools platform-tools"; the legacy tools package is unavailable.
+          packages: 'platform-tools'
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
@@ -42,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$KEYSTORE_BASE64" && test -n "$STORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD" || {
-            echo 'Configure the four ANDROID signing secrets with scripts/configure-signing.py.'
+            echo 'Configure the four ANDROID signing secrets in repository Settings > Secrets and variables > Actions (see README.md).'
             exit 1
           }
           umask 077
