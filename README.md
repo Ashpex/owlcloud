@@ -75,9 +75,18 @@ for server configuration. No live Authelia configuration was changed by this pro
 ## Automatic signed release builds
 
 `.github/workflows/android-release.yml` runs on pushes to `main`, `v*` tags,
-pull requests, and manual dispatch. Trusted builds run the sync decision tests,
+and manual dispatch. Release builds run the sync and authentication tests,
 build a signed release, verify its signature, and save the APK plus SHA-256 checksum
-as a 30-day Actions artifact. Pull requests build unsigned releases without signing secrets.
+as a 30-day Actions artifact.
+
+Pull requests use `.github/workflows/android-pr.yml`. Its single **Tests and build**
+check runs app/library unit tests and assembles the debug APK in one Gradle invocation,
+with build caching and cancellation of superseded runs. It does not sign or upload an APK.
+Wrapper validation runs inside that same check. Only failing test reports are uploaded.
+
+To enforce this gate, configure a branch rule/ruleset for `main` requiring a pull request
+and the **Tests and build** status check. This repository setting is not created by the
+workflow file; remove any obsolete required check names when switching workflows.
 The pipeline does not publish GitHub Releases or upload to an app store.
 
 Release signing is configured through these GitHub Actions repository secrets in
