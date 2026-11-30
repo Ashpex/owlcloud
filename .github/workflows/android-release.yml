@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -36,7 +35,6 @@ jobs:
       - name: Run sync and authentication tests
         run: ./gradlew :opencloudApp:testOriginalDebugUnitTest --tests 'eu.opencloud.android.owlcloud.*' --tests 'eu.opencloud.android.presentation.authentication.oauth.*' --no-daemon
       - name: Restore release signing key (trusted builds only)
-        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -51,18 +49,13 @@ jobs:
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/owlcloud-release.jks"
       - name: Build signed release APK
-        if: github.event_name != 'pull_request'
         env:
           OC_RELEASE_KEYSTORE: ${{ runner.temp }}/owlcloud-release.jks
           OC_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           OC_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           OC_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew :opencloudApp:assembleOriginalRelease -PversionCode=$((100000 + GITHUB_RUN_NUMBER)) --no-daemon
-      - name: Build unsigned release APK for pull request validation
-        if: github.event_name == 'pull_request'
-        run: ./gradlew :opencloudApp:assembleOriginalRelease --no-daemon
       - name: Verify release signature and prepare artifact
-        if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -70,7 +63,6 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/Owlcloud-release.apk
           (cd dist && sha256sum Owlcloud-release.apk > SHA256SUMS)
       - name: Save signed APK
-        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: Owlcloud-release-${{ github.run_number }}
