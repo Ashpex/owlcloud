@@ -68,7 +68,7 @@ jobs:
           (cd dist && sha256sum Owlcloud-release.apk > SHA256SUMS)
       - name: Save signed APK
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Owlcloud-release-${{ github.run_number }}
           path: dist/
@@ -76,7 +76,7 @@ jobs:
           retention-days: 30
       - name: Save test reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports
           path: opencloudApp/build/reports/tests/
