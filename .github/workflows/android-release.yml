@@ -30,7 +30,7 @@ jobs:
         with:
           # The action defaults to "tools platform-tools"; the legacy tools package is unavailable.
           packages: 'platform-tools'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Run sync and authentication tests
