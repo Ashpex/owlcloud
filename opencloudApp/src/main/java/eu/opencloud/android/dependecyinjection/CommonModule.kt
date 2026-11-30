@@ -34,6 +34,10 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 val commonModule = module {
+    single<eu.opencloud.android.owlcloud.domain.FolderJobRepository> {
+        eu.opencloud.android.owlcloud.data.AndroidFolderJobRepository(androidContext())
+    }
+
 
 
     single { CoroutinesDispatcherProvider() }

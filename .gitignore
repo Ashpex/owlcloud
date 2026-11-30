@@ -43,3 +43,6 @@ fastlane/report.xml
 .signing/
 *.jks
 *.keystore
+
+# Locally downloaded CI diagnostics
+build-failure.log

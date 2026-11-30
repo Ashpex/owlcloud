@@ -34,6 +34,13 @@ Folder jobs currently use serial WebDAV transfers, not resumable TUS uploads or 
 Very large transfers can exceed Android's worker time budget. Temporary cloud files from interrupted new-file uploads may need manual cleanup.
 SAF does not guarantee atomic replacement; a concurrent local editor can still race the final rename. Keep recovery copies until changes are verified.
 
+## Architecture and UI
+
+The folder dashboard uses Jetpack Compose and Material 3 with a restrained, flat visual style.
+A ViewModel exposes immutable StateFlow state, a repository owns storage and scheduling access,
+and Android folder pickers use Activity Result contracts. Existing OpenCloud screens are being migrated
+incrementally; see [architecture and migration status](docs/architecture.md).
+
 ## Build
 
 Use JDK 17, Android SDK platform 36, and the included Gradle wrapper:

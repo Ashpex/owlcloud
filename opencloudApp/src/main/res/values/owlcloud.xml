@@ -25,4 +25,5 @@
     <string name="owlcloud_server_example">https://cloud.example.com</string>
     <string name="owlcloud_server_help">Enter your OpenCloud address. For single sign-on, we will open your browser so you can sign in with your provider, including Authelia.</string>
     <string name="owlcloud_continue">Continue to sign in</string>
+    <string name="owlcloud_folder_permission_error">Folder access was not granted. Select a folder that allows the required access.</string>
 </resources>
