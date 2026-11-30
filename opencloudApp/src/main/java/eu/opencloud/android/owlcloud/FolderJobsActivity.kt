@@ -43,7 +43,7 @@ class FolderJobsActivity : FileActivity() {
         if (accountName.isNullOrBlank()) { finish(); return }
         val destination = FolderDestination(accountName,
             intent.getStringExtra("folder.remote") ?: "/", intent.getStringExtra("folder.space"))
-        val factory = object : AbstractSavedStateViewModelFactory(this, savedInstanceState) {
+        val factory = object : AbstractSavedStateViewModelFactory(this@FolderJobsActivity, savedInstanceState) {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(key: String, modelClass: Class<T>, handle: SavedStateHandle): T =
                 FolderJobsViewModel(repository, handle, destination) as T
