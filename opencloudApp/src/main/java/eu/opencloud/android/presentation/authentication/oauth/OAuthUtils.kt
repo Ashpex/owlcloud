@@ -68,7 +68,16 @@ class OAuthUtils {
         return Base64.encodeToString(digest, encoding)
     }
 
+    data class TokenClientAuthentication(val authorization: String, val clientId: String?, val clientSecret: String?)
+
     companion object {
+        fun tokenClientAuthentication(clientId: String, secret: String?, supportsSecretPost: Boolean): TokenClientAuthentication =
+            when {
+                secret.isNullOrBlank() -> TokenClientAuthentication("", clientId, null)
+                supportsSecretPost -> TokenClientAuthentication("", clientId, secret)
+                else -> TokenClientAuthentication(getClientAuth(secret, clientId), null, null)
+            }
+
         private const val ALGORITHM_SHA_256 = "SHA-256"
         private const val CODE_CHALLENGE_METHOD = "S256"
         private const val DEFAULT_CODE_VERIFIER_ENTROPY = 64

@@ -369,21 +369,13 @@ public class AccountAuthenticator extends AbstractAccountAuthenticator {
             // Use token endpoint retrieved from oidc discovery
             tokenEndpoint = oidcServerConfigurationUseCaseResult.getDataOrNull().getTokenEndpoint();
 
-            // RFC 7636: Public clients (token_endpoint_auth_method: none) must not send Authorization header
-            if (oidcServerConfigurationUseCaseResult.getDataOrNull() != null &&
-                    oidcServerConfigurationUseCaseResult.getDataOrNull().isTokenEndpointAuthMethodNone()) {
-                clientAuth = "";
-                clientIdForRequest = clientId;
-            } else if (oidcServerConfigurationUseCaseResult.getDataOrNull() != null &&
-                    oidcServerConfigurationUseCaseResult.getDataOrNull().isTokenEndpointAuthMethodSupportedClientSecretPost()) {
-                // For client_secret_post, credentials go in body, not Authorization header
-                clientAuth = "";
-                clientIdForRequest = clientId;
-                clientSecretForRequest = clientSecret;
-            } else {
-                // For other methods (e.g., client_secret_basic), use Basic auth header
-                clientAuth = OAuthUtils.Companion.getClientAuth(clientSecret, clientId);
-            }
+            OAuthUtils.TokenClientAuthentication credentials = OAuthUtils.Companion.tokenClientAuthentication(
+                    clientId, clientSecret,
+                    oidcServerConfigurationUseCaseResult.getDataOrNull().isTokenEndpointAuthMethodSupportedClientSecretPost());
+            clientAuth = credentials.getAuthorization();
+            clientIdForRequest = credentials.getClientId();
+            clientSecretForRequest = credentials.getClientSecret();
+
         } else {
             Timber.d("OIDC Discovery failed. Server discovery info: [ %s ]",
                     oidcServerConfigurationUseCaseResult.getThrowableOrNull().toString());

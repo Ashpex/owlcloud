@@ -33,8 +33,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-      - name: Run folder sync tests
-        run: ./gradlew :opencloudApp:testOriginalDebugUnitTest --tests 'eu.opencloud.android.owlcloud.*' --no-daemon
+      - name: Run sync and authentication tests
+        run: ./gradlew :opencloudApp:testOriginalDebugUnitTest --tests 'eu.opencloud.android.owlcloud.*' --tests 'eu.opencloud.android.presentation.authentication.oauth.*' --no-daemon
       - name: Restore release signing key (trusted builds only)
         if: github.event_name != 'pull_request'
         env:

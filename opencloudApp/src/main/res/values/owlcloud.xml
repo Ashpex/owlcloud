@@ -20,4 +20,9 @@
     <string name="owlcloud_activity_title">Activity</string>
     <string name="owlcloud_no_jobs">No folder jobs yet. Upload a folder or connect a sync pair to get started.</string>
     <string name="owlcloud_in_progress">Transfer in progress</string>
+    <string name="owlcloud_login_title">Welcome to Owlcloud</string>
+    <string name="owlcloud_login_subtitle">Your files, wherever you are.</string>
+    <string name="owlcloud_server_example">https://cloud.example.com</string>
+    <string name="owlcloud_server_help">Enter your OpenCloud address. For single sign-on, we will open your browser so you can sign in with your provider, including Authelia.</string>
+    <string name="owlcloud_continue">Continue to sign in</string>
 </resources>

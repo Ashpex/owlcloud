@@ -52,6 +52,19 @@ The upstream OAuth client/redirect URI is retained for compatibility with OpenCl
 registered Android client. If both clients are installed, Android may ask which app handles the login redirect.
 A dedicated OAuth registration and redirect URI can be configured in `setup.xml` later.
 
+## Authelia sign-in
+
+Enter the OpenCloud URL on the login screen, not the Authelia portal URL. Owlcloud
+uses discovery and opens the browser for sign-in and two-factor authentication.
+The Android client must be public, use authorization code with S256 PKCE and refresh
+tokens, and set `token_endpoint_auth_method: none`. Its redirect URI is
+`oc://android.opencloud.eu`. Match the client ID to OpenCloud's
+`WEBFINGER_ANDROID_OIDC_CLIENT_ID`; without a WebFinger override, the app defaults
+to `OpenCloudAndroid`. The web and Android clients are separate registrations.
+
+See [Authelia's OpenCloud integration guide](https://www.authelia.com/integration/openid-connect/clients/opencloud/)
+for server configuration. No live Authelia configuration was changed by this project.
+
 ## Automatic signed release builds
 
 `.github/workflows/android-release.yml` runs on pushes to `main`, `v*` tags,
@@ -60,14 +73,8 @@ build a signed release, verify its signature, and save the APK plus SHA-256 chec
 as a 30-day Actions artifact. Pull requests build unsigned releases without signing secrets.
 The pipeline does not publish GitHub Releases or upload to an app store.
 
-Configure secrets with the GitHub CLI, authenticated as `ashpex`:
-
-```sh
-python3 scripts/configure-signing.py --repo ashpex/owlcloud
-```
-
-The script generates a 4096-bit RSA release key only when none exists, verifies it,
-checks the active GitHub account, and sets these repository secrets via `gh secret set`:
+Release signing is configured through these GitHub Actions repository secrets in
+`Ashpex/owlcloud`:
 
 - `ANDROID_KEYSTORE_BASE64`
 - `ANDROID_KEYSTORE_PASSWORD`
@@ -83,9 +90,9 @@ Do not create a fresh key in each CI run.
 Source/XML and pipeline syntax checks were performed locally. Android compilation,
 unit tests and device/UI verification have not run: Gradle download is blocked by DNS/network
 restrictions, and this machine lacks the expected Android SDK/JDK 17 setup.
-The release key was generated and verified, but secrets were not uploaded because
-`gh` cannot reach `api.github.com`. Git initialization was denied because `.git` is read-only
-in this session. No APK has been produced or published.
+The release key was generated and verified. The repository has been initialized, and all
+four signing secrets were configured through the user's terminal. A successful CI build
+and generated APK have not yet been verified.
 
 Before distribution, run the build/tests and test folder grants, nested/empty folders,
 conflicts, concurrent edits, offline recovery, process termination and account removal

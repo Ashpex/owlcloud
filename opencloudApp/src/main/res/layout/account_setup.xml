@@ -52,7 +52,7 @@
                 android:layout_gravity="center"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:padding="10dp"
+                android:padding="24dp"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
@@ -61,10 +61,29 @@
                 <ImageView
                     android:id="@+id/thumbnail"
                     android:layout_width="match_parent"
-                    android:layout_height="100dp"
-                    android:layout_marginBottom="50dp"
+                    android:layout_height="72dp"
+                    android:layout_marginBottom="20dp"
                     android:contentDescription="@string/app_name"
                     android:src="@drawable/logo" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="@string/owlcloud_login_title"
+                    android:textSize="28sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/login_text_color" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="28dp"
+                    android:gravity="center"
+                    android:text="@string/owlcloud_login_subtitle"
+                    android:textSize="16sp"
+                    android:textColor="@color/login_text_hint_color" />
 
                 <LinearLayout
                     android:id="@+id/webfinger_layout"
@@ -160,7 +179,9 @@
                             android:layout_height="wrap_content"
                             android:layout_gravity="bottom"
                             android:drawablePadding="5dp"
-                            android:hint="@string/auth_host_url"
+                            android:hint="@string/owlcloud_server_example"
+                            android:minHeight="56dp"
+                            android:maxLines="1"
                             android:imeOptions="actionGo"
                             android:inputType="textUri"
                             android:paddingEnd="55dp"
@@ -195,6 +216,24 @@
                             android:src="@drawable/ic_action_refresh"
                             android:visibility="gone" />
                     </FrameLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginBottom="16dp"
+                        android:text="@string/owlcloud_server_help"
+                        android:textColor="@color/login_text_hint_color"
+                        android:textSize="14sp" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/oidc_continue_button"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="56dp"
+                        android:text="@string/owlcloud_continue"
+                        android:textAllCaps="false"
+                        android:theme="@style/Button.Authenticator" />
 
                     <Button
                         android:id="@+id/connection_options_button"

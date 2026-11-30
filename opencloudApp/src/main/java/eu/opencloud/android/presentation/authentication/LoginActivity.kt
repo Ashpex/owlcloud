@@ -275,6 +275,7 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
         binding.thumbnail.setOnClickListener { checkOcServer() }
 
         binding.embeddedCheckServerButton.setOnClickListener { checkOcServer() }
+        binding.oidcContinueButton.setOnClickListener { checkOcServer() }
 
         setupHostUrlEnterAction()
 
@@ -568,6 +569,7 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
     }
 
     private fun getServerInfoIsSuccess(uiResult: UIResult.Success<ServerInfo>) {
+        binding.oidcContinueButton.isEnabled = true
         updateCenteredRefreshButtonVisibility(shouldBeVisible = false)
         uiResult.data?.run {
             val serverInfo = this
@@ -686,6 +688,7 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
     }
 
     private fun getServerInfoIsLoading() {
+        binding.oidcContinueButton.isEnabled = false
         binding.serverStatusText.run {
             text = getString(R.string.auth_testing_connection)
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.progress_small, 0, 0, 0)
@@ -694,6 +697,7 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
     }
 
     private fun getServerInfoIsError(uiResult: UIResult.Error<ServerInfo>) {
+        binding.oidcContinueButton.isEnabled = true
         updateCenteredRefreshButtonVisibility(shouldBeVisible = true)
 
         // Failing here on the OAuth return leg strands the flow. The authorization code is single-use
@@ -893,7 +897,7 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
             sendLoginHintAndUser = mdmProvider.getBrandingBoolean(mdmKey = CONFIGURATION_SEND_LOGIN_HINT_AND_USER,
                 booleanKey = R.bool.send_login_hint_and_user),
         )
-                Timber.d("A browser should be opened now to authenticate this user is $authorizationEndpointUri ")
+                Timber.d("Opening browser for authentication")
 
 
         try {
@@ -912,7 +916,7 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         intent?.let {
-            Timber.d("onNewIntent received with data: ${it.data}")
+            Timber.d("Login activity received an intent")
             if (!::binding.isInitialized) {
                 Timber.w("onNewIntent received before binding initialized, ignoring OAuth response")
                 return
@@ -927,12 +931,12 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
         val state = intent.data?.getQueryParameter("state")
 
         if (state != authenticationViewModel.oidcState) {
-            Timber.e("OAuth: state mismatch (expected=${authenticationViewModel.oidcState}, got=$state). Finishing.")
+            Timber.e("OAuth state mismatch; rejecting callback")
             showMessageInSnackbar(message = getString(R.string.auth_oauth_error), duration = SNACKBAR_DURATION_ERROR_MS)
             finish()
         } else {
             if (authorizationCode != null) {
-                Timber.d("Authorization code received [$authorizationCode]. Let's exchange it for access token")
+                Timber.d("Authorization response received; exchanging code")
                 exchangeAuthorizationCodeForTokens(authorizationCode)
             } else {
                 val authorizationError = intent.data?.getQueryParameter("error")
@@ -960,8 +964,8 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
         val tokenEndPoint: String
 
         // Determine clientId and clientSecret
-        val (clientId, clientSecret) = if (clientRegistrationInfo?.clientId != null && clientRegistrationInfo.clientSecret != null) {
-            Pair(clientRegistrationInfo.clientId, clientRegistrationInfo.clientSecret as String)
+        val (clientId, clientSecret) = if (clientRegistrationInfo?.clientId != null) {
+            Pair(clientRegistrationInfo.clientId, clientRegistrationInfo.clientSecret.orEmpty())
         } else {
             // May be overridden below by serverInfo.webFingerClientId if available
             Pair(getString(R.string.oauth2_client_id), getString(R.string.oauth2_client_secret))
@@ -978,19 +982,15 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
             // Use webfinger-provided clientId if available, otherwise keep registration/default
             val effectiveClientId = serverInfo.webFingerClientId ?: clientId
 
-            // RFC 7636: Public clients (token_endpoint_auth_method: none) must not send Authorization header
-            if (serverInfo.oidcServerConfiguration.isTokenEndpointAuthMethodNone()) {
-                clientAuth = ""
-                clientIdForRequest = effectiveClientId
-            } else if (serverInfo.oidcServerConfiguration.isTokenEndpointAuthMethodSupportedClientSecretPost()) {
-                // For client_secret_post, credentials go in body, not Authorization header
-                clientAuth = ""
-                clientIdForRequest = effectiveClientId
-                clientSecretForRequest = clientSecret
-            } else {
-                // For other methods (e.g., client_secret_basic), use Basic auth header
-                clientAuth = OAuthUtils.getClientAuth(clientSecret, effectiveClientId)
-            }
+            // Discovery describes provider capabilities, not this client's registration.
+            val credentials = OAuthUtils.tokenClientAuthentication(
+                effectiveClientId, clientSecret,
+                serverInfo.oidcServerConfiguration.isTokenEndpointAuthMethodSupportedClientSecretPost(),
+            )
+            clientAuth = credentials.authorization
+            clientIdForRequest = credentials.clientId
+            clientSecretForRequest = credentials.clientSecret
+
         } else {
             tokenEndPoint = "$serverBaseUrl${File.separator}${contextProvider.getString(R.string.oauth2_url_endpoint_access)}"
             clientAuth = OAuthUtils.getClientAuth(clientSecret, clientId)
@@ -1016,7 +1016,7 @@ class LoginActivity : AppCompatActivity(), SslUntrustedCertDialog.OnSslUntrusted
             when (val uiResult = it.peekContent()) {
                 is UIResult.Loading -> {}
                 is UIResult.Success -> {
-                    Timber.d("Tokens received ${uiResult.data}, trying to login, creating account and adding it to account manager")
+                    Timber.d("Token exchange succeeded; signing in")
                     val tokenResponse = uiResult.data ?: return@observe
 
                     // Extract preferred_username from id_token for login_hint on re-login
